@@ -13,7 +13,16 @@ SRC  = src/sort.cpp
 DATA = data/random.txt data/slow-libstdc++-16.txt data/slow-libc++-23.txt data/slow-rust-1.100.txt
 
 .PHONY: all clean data time time-libstdc++ time-libc++ time-rust
-all: bin/sort-libstdc++ bin/sort-libc++ bin/sort-rust
+all: bin/sort-libstdc++ bin/sort-libc++ bin/sort-rust bin/sorty
+
+src/sorty/go.mod:
+	cd src/sorty && \
+	go mod init slow.lines && \
+	go mod tidy
+
+bin/sorty: src/sorty/sorty.go src/sorty/go.mod
+	cd src/sorty && \
+	go build -o ../../bin/sorty
 
 bin/sort-libstdc++: $(SRC) | bin
 	$(CXX_LIBSTDCXX) $(CXXFLAGS) -o $@ $<
@@ -34,7 +43,17 @@ $(DATA) &: src/generate.py
 data: $(DATA)
 
 # Time each sorter on random data and on its own slow data.
-time: time-libstdc++ time-libc++ time-rust
+time: time-libstdc++ time-libc++ time-rust time-sorty
+
+time-sorty: bin/sorty data/random.txt data/slow-libstdc++-16.txt data/slow-libc++-23.txt data/slow-rust-1.100.txt
+	@echo "sorty on random data:"
+	$(TIME) ./bin/sorty < data/random.txt > /dev/null
+	@echo "sorty on slow-libstdc++-16.txt:"
+	$(TIME) ./bin/sorty < data/slow-libstdc++-16.txt > /dev/null
+	@echo "sorty on slow-libc++-23.txt:"
+	$(TIME) ./bin/sorty < data/slow-libc++-23.txt > /dev/null
+	@echo "sorty on slow-rust-1.100.txt:"
+	$(TIME) ./bin/sorty < data/slow-rust-1.100.txt > /dev/null
 
 time-libstdc++: bin/sort-libstdc++ data/random.txt data/slow-libstdc++-16.txt
 	@echo "libstdc++ on random data:"
