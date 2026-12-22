@@ -196,6 +196,23 @@ $ /usr/bin/time -f %E ./bin/sort-rust < data/slow-rust-1.100.txt > /dev/null
 1:10:20
 ```
 
+## uutils `sort`
+
+[uutils coreutils](https://github.com/uutils/coreutils) `sort`, a Rust
+reimplementation of the Unix command, is not affected either: it sorts with
+rayon's own pdqsort (`par_sort_unstable_by`) rather than the standard
+library's `sort_unstable`. Measured on a different computer, so compare it
+with the GNU `sort` timings in the same table, not with the ones above:
+
+| Input | uutils `sort` 0.13.0 | GNU `sort` 9.12 |
+| --- | --- | --- |
+| `random.txt` | 12.1 s | 11.2 s |
+| `slow-libstdc++-16.txt` | 0.9 s | 3.1 s |
+| `slow-libc++-23.txt` | 0.9 s | 3.3 s |
+| `slow-rust-1.100.txt` | 1.7 s | 1.6 s |
+
+Both with `LC_ALL=C` and `--parallel=1`.
+
 ## How to reproduce
 
 ```
