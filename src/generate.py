@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Generate the sort inputs into the data/ directory.
 
-Writes four files, each exactly FILE_SIZE bytes (run with `make data`):
+Writes five files, each exactly FILE_SIZE bytes (run with `make data`):
 
   data/slow-libstdc++-16.txt  quadratic-time input for libstdc++ std::sort (g++)
   data/slow-libc++-23.txt     quadratic-time input for libc++ 23 std::sort (clang++)
   data/slow-rust-1.100.txt    quadratic-time input for Rust 1.100 sort_unstable (ipnsort)
+  data/slow-java-25.txt       short runs and interleaved merges for Java TimSort
   data/random.txt             a random baseline
 
-Each adversarial input forces the pinned standard-library sort into its
+Each C++ or Rust adversarial input forces the pinned standard-library sort into its
 introsort depth-limit's heapsort fallback and then makes that fallback run
 in O(n^2) time, while the comparator stays an honest strict weak order over
 concrete strings; only the input is adversarial. libstdc++ and libc++ use a
@@ -109,6 +110,7 @@ def _solve_cxx_log2n(total_lines):
 
 
 def main():
+    write_java()
     write_lines("random.txt", gen_random())
     write_lines("slow-libstdc++-16.txt", gen_libstdcxx())
     write_lines("slow-libc++-23.txt", gen_libcxx())
@@ -569,6 +571,37 @@ def gen_rust():
     assert len(lines).bit_length() - 1 == (N + steer_lines).bit_length() - 1
     assert depth == 2 * ((len(lines)).bit_length() - 1), "depth must exhaust the limit"
     return lines
+
+
+# ---------------------------------------------------------------------------
+# Java 25: force short natural runs, then merge overlapping key ranges.
+# ---------------------------------------------------------------------------
+def write_java():
+    count, extra = divmod(FILE_SIZE, 3)  # two printable ASCII bytes and LF
+    # ComparableTimSort.minRunLength rounds up after shifting below 32.
+    min_run = count
+    while min_run >= 32:
+        min_run = (min_run + 1) // 2
+
+    keys = [bytes((a, b)) for a in range(33, 127) for b in range(33, 127)]
+    # Generate independent batches without splitting a run across batches.
+    block = min_run * 256
+
+    rng = random.Random(25)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(os.path.join(DATA_DIR, "slow-java-25.txt"), "wb") as out:
+        while count:
+            lines = rng.choices(keys, k=min(count, block))
+            # A change of direction after two keys forces binary insertion
+            # to extend the run. Draw from the full key range for each merge.
+            for i in range(0, len(lines) - 2, min_run):
+                a, b, c = lines[i:i + 3]
+                if a <= b <= c or a > b > c:
+                    lines[i], lines[i + 1] = b, a
+            if count <= block:
+                lines[-1] += b"!" * extra
+            out.write(b"\n".join(lines) + b"\n")
+            count -= len(lines)
 
 
 # ---------------------------------------------------------------------------
